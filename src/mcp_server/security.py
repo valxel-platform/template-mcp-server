@@ -55,8 +55,15 @@ def _record_ids(values: dict[str, Any], result: Any) -> dict[str, set[str]]:
     return found
 
 
+# Claims only an OpenID Connect ID token carries: an ID token is for the app that signed the person
+# in, never for an API, even when its audience happens to match (ADR 0008 in agentic-sdlc, fix 12).
+ID_TOKEN_CLAIMS = ("nonce", "at_hash", "c_hash")
+
+
 class JwtVerifier:
-    """Verifies the IdP's JWT access tokens: signature (JWKS), issuer, audience = this server."""
+    """Verifies the IdP's JWT access tokens: signature (JWKS), issuer, audience = this server, and
+    that it is an access token for a caller (VX-17). The workload half of VX-17, the caller's mTLS
+    identity, is the mesh's: the namespace is STRICT and its AuthorizationPolicy names the callers."""
 
     def __init__(self, *, issuer: str, jwks_url: str, audience: str) -> None:
         import jwt
@@ -70,10 +77,18 @@ class JwtVerifier:
     def _verify(self, token: str) -> AccessToken | None:
         try:
             key = self.jwks.get_signing_key_from_jwt(token)
+            header = self._jwt.get_unverified_header(token)
             claims: dict[str, Any] = self._jwt.decode(
-                token, key.key, algorithms=["RS256", "ES256"], audience=self.audience, issuer=self.issuer
+                token,
+                key.key,
+                algorithms=["RS256", "ES256"],
+                audience=self.audience,
+                issuer=self.issuer,
+                options={"require": ["exp", "iss", "aud", "sub"]},
             )
         except self._jwt.PyJWTError:
+            return None
+        if not is_access_token(header, claims):
             return None
         scope = claims.get("scope") or claims.get("scp") or ""
         return AccessToken(
@@ -88,6 +103,20 @@ class JwtVerifier:
 
     async def verify_token(self, token: str) -> AccessToken | None:
         return await anyio.to_thread.run_sync(self._verify, token)
+
+
+def is_access_token(header: dict[str, Any], claims: dict[str, Any]) -> bool:
+    """False for an ID token: a `typ` other than an access token's, the claims only ID tokens carry,
+    or an audience that is the client it was issued to."""
+    typ = str(header.get("typ", "")).lower()
+    if typ and typ not in ("at+jwt", "application/at+jwt", "jwt"):
+        return False
+    if any(k in claims for k in ID_TOKEN_CLAIMS):
+        return False
+    aud = claims.get("aud")
+    audiences = {aud} if isinstance(aud, str) else set(aud or [])
+    client = claims.get("azp") or claims.get("client_id")
+    return not (client and audiences == {client})
 
 
 def tenants(claims: dict[str, Any], claim: str) -> list[str]:
@@ -208,11 +237,16 @@ def make_limiter(settings: Any) -> Limiter:
     )
 
 
-def caller() -> AccessToken:
+def require_caller() -> AccessToken:
+    """The verified caller of this request (VX-17), or the call is refused: every tool runs as a
+    person or service the product's identity provider issued a token to for this server."""
     token = get_access_token()
     if token is None:
         raise ToolError("Not authenticated.")
     return token
+
+
+caller = require_caller
 
 
 def guarded(scope: str, limiter: Limiter, auditor: Auditor) -> Callable[[Callable[P, R]], Callable[P, R]]:
@@ -222,7 +256,7 @@ def guarded(scope: str, limiter: Limiter, auditor: Auditor) -> Callable[[Callabl
 
         @functools.wraps(fn)
         def inner(*args: P.args, **kwargs: P.kwargs) -> R:
-            token = caller()
+            token = require_caller()
             who = token.subject or token.client_id
             actor = Actor(
                 id=who, type="service" if who == token.client_id else "user", client=token.client_id

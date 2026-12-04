@@ -54,6 +54,45 @@ def test_wrong_audience_issuer_or_expired(keys: tuple[Any, JwtVerifier], claims:
     assert anyio.run(v.verify_token, token(private, **claims)) is None
 
 
+@pytest.mark.parametrize(
+    ("claims", "headers"),
+    [
+        ({"nonce": "n-1"}, None),  # an ID token's claim
+        ({"at_hash": "x"}, None),
+        ({"aud": "intake"}, None),  # addressed to the client it was issued to
+        ({}, {"typ": "logout+jwt"}),
+    ],
+)
+def test_id_tokens_and_other_token_types_are_refused(
+    keys: tuple[Any, JwtVerifier], claims: dict[str, Any], headers: dict[str, Any] | None
+) -> None:
+    """VX-17 and agentic-sdlc ADR 0008 (fix 12): only an access token for this server gets in."""
+    private, v = keys
+    if claims.get("aud") == "intake":
+        v.audience = "intake"  # even when the audience check itself would pass
+    tok = jwt.encode(
+        {**jwt.decode(token(private), options={"verify_signature": False}), **claims},
+        private,
+        algorithm="RS256",
+        headers=headers,
+    )
+    assert anyio.run(v.verify_token, tok) is None
+
+
+def test_an_access_token_type_is_accepted(keys: tuple[Any, JwtVerifier]) -> None:
+    private, v = keys
+    claims = jwt.decode(token(private), options={"verify_signature": False})
+    tok = jwt.encode(claims, private, algorithm="RS256", headers={"typ": "at+jwt"})
+    assert anyio.run(v.verify_token, tok) is not None
+
+
+def test_a_token_without_a_subject_is_refused(keys: tuple[Any, JwtVerifier]) -> None:
+    private, v = keys
+    claims = jwt.decode(token(private), options={"verify_signature": False})
+    claims.pop("sub")
+    assert anyio.run(v.verify_token, jwt.encode(claims, private, algorithm="RS256")) is None
+
+
 def test_issuer_is_required() -> None:
     with pytest.raises(RuntimeError, match="OIDC"):
         JwtVerifier(issuer="", jwks_url="", audience="x")
