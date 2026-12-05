@@ -14,10 +14,11 @@ COPY README.md ./
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
-# libpam's CVE-2025-6020 fix (Debian 1.5.2-6+deb12u3) isn't in the upstream image yet: take it here
-# until Dependabot's next base-image bump includes it, then drop this line.
+# Fixes not in the upstream image yet: libpam's CVE-2025-6020 (1.5.2-6+deb12u3) and zlib's
+# CVE-2026-85091 (1:1.2.13.dfsg-1+deb12u1). Take them here until Dependabot's next base-image bump
+# includes them, then drop this line.
 RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade \
-        libpam0g libpam-modules libpam-modules-bin libpam-runtime \
+        libpam0g libpam-modules libpam-modules-bin libpam-runtime zlib1g libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home app
 WORKDIR /app
