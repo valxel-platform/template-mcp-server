@@ -21,6 +21,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from . import flags
+from .access import AccessFile
 from .audit import Auditor, make_sink
 from .security import caller, guarded, make_limiter, tenants
 from .settings import Settings
@@ -100,8 +101,13 @@ def build_server(
     store = store or Store.seeded()
     auditor = auditor or make_auditor(settings)
     limiter = make_limiter(settings)
-    read = guarded(settings.read_scope, limiter, auditor)
-    write = guarded(settings.write_scope, limiter, auditor)
+    access = AccessFile.read(settings.access_file)
+    if settings.audience and access.audience != settings.audience:
+        raise RuntimeError(
+            f"access.yaml is for {access.audience}, but MCP_AUDIENCE is {settings.audience}: "
+            "the permissions would be read for the wrong API"
+        )
+    read = write = guarded(access, limiter, auditor)
     server = MCPServer(
         settings.name,
         instructions="Care-team data: find patients and manage their tasks.",
@@ -109,7 +115,7 @@ def build_server(
         auth=AuthSettings(
             issuer_url=settings.oidc_issuer or "https://issuer.invalid",  # type: ignore[arg-type]
             resource_server_url=settings.resource_url,  # type: ignore[arg-type]
-            required_scopes=[settings.read_scope],
+            required_scopes=[],  # each tool's permission is checked by @guarded (access.yaml)
             validate_token_resource=True,
         ),
     )

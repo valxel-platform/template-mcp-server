@@ -16,10 +16,17 @@ class Settings(BaseSettings):
     resource_url: str = "http://localhost:8080/mcp"
     oidc_issuer: str = ""
     oidc_jwks_url: str = ""
+    # This server's client in the product's realm (access.yaml's audience): tokens must carry it, and
+    # the caller's permissions are its client roles. Empty: resource_url (RFC 8707), and no roles.
+    audience: str = ""
+    # Who may call each tool (access.py): a tool missing from it is refused.
+    access_file: str = "access.yaml"
     # The token claim naming the caller's tenants (Keycloak organizations). Every tool sees only
     # those tenants' records. Empty: a single-tenant product, no limit.
     tenant_claim: str = "organization"
-    read_scope: str = "care:read"
+    read_scope: str = (
+        "care:read"  # what an assistant asks for when it connects (the tools' permissions are access.yaml's)
+    )
     write_scope: str = "care:write"
     # Per caller: calls per minute, and burst. Shared by every replica when rate_limit_url names the
     # product's Valkey (rediss://, with its password, from a secret); per replica without it.

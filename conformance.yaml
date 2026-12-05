@@ -17,7 +17,8 @@ env:
 steps:
   - method: POST
     path: /mcp
-    token: {scope: "care:read care:write", organization: {north-clinic: {}}}
+    # The realm puts a person's permissions for this server in its client roles (access.yaml).
+    token: {resource_access: {template-mcp-server: {roles: [care.read]}}, organization: {north-clinic: {}}}
     headers: {accept: "application/json, text/event-stream"}
     json: {jsonrpc: "2.0", id: 1, method: tools/call,
            params: {name: find_patient, arguments: {name: "Ana Lopez", date_of_birth: "1984-03-02"}}}

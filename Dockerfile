@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade 
 RUN useradd --uid 10001 --no-create-home app
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
+COPY access.yaml /app/access.yaml
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER 10001
 EXPOSE 8080 8081
