@@ -1,7 +1,8 @@
 """Who may call which tool, how often, and the audit trail.
 
-Every tool declares the scope it needs with @guarded. The decorator checks the caller's OAuth
-token, applies the caller's rate limit, publishes one audit record per call (audit.py: who,
+Every tool is guarded with @guarded. The decorator checks the caller's OAuth token and the
+permission access.yaml names for the tool (access.py; a tool missing from it is refused), applies
+the caller's rate limit, publishes one audit record per call (audit.py: who,
 which tool, which records, the outcome) and records its usage (usage.py: which client and app,
 which tool, how long, how it went; no person in it). Argument values are
 never recorded (they may hold PHI); record ids are.
@@ -27,6 +28,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import usage
+from .access import PUBLIC, AccessFile, permissions
 from .audit import Actor, Auditor, AuditUnavailable
 
 log = logging.getLogger("mcp_server.security")
@@ -249,10 +251,16 @@ def require_caller() -> AccessToken:
 caller = require_caller
 
 
-def guarded(scope: str, limiter: Limiter, auditor: Auditor) -> Callable[[Callable[P, R]], Callable[P, R]]:
+def guarded(
+    access: AccessFile, limiter: Limiter, auditor: Auditor
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """The tool's permission comes from access.yaml (by the tool's name), held as this server's client
+    role in the caller's token. A tool missing from the file is refused for everyone."""
+
     def wrap(fn: Callable[P, R]) -> Callable[P, R]:
         sig = inspect.signature(fn)
-        writes = scope.endswith(":write")
+        needed = access.permission_for(fn.__name__)
+        writes = bool(needed) and not str(needed).endswith((".read", PUBLIC))
 
         @functools.wraps(fn)
         def inner(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -265,8 +273,12 @@ def guarded(scope: str, limiter: Limiter, auditor: Auditor) -> Callable[[Callabl
             outcome, reason, result = "failure", "", None
             started = time.monotonic()
             try:
-                if scope not in token.scopes:
-                    raise ToolError(f"This tool needs the {scope} scope.")
+                if needed is None:
+                    raise ToolError("This tool isn't open to anyone: access.yaml doesn't list it.")
+                if needed != PUBLIC and needed not in permissions(
+                    getattr(token, "claims", None) or {}, access.audience
+                ):
+                    raise ToolError(f"This tool needs the {needed} permission.")
                 if not limiter.allow(who):
                     raise ToolError("Rate limit reached; try again shortly.")
                 result = fn(*args, **kwargs)

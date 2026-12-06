@@ -18,13 +18,26 @@ from mcp_server.store import Store
 
 RESOURCE = "http://127.0.0.1/mcp"
 NORTH = {"organization": {"north-clinic": {}}}
+AUDIENCE = "template-mcp-server"  # access.yaml's audience: the permissions are its client roles
+
+
+def held(*permissions: str, api: str = AUDIENCE) -> dict[str, Any]:
+    """A token's client roles, as the product's realm issues them."""
+    return {"resource_access": {api: {"roles": list(permissions)}}}
+
+
+READ, WRITE = held("care.read"), held("care.read", "care.write")
 TOKENS: dict[str, tuple[str, list[str], dict[str, Any]]] = {
-    "reader": ("nurse-7", ["care:read"], NORTH),
-    "writer": ("intake-agent", ["care:read", "care:write"], NORTH),
-    "writer-2": ("other-agent", ["care:read", "care:write"], NORTH),
+    "reader": ("nurse-7", [], {**NORTH, **READ}),
+    "writer": ("intake-agent", [], {**NORTH, **WRITE}),
+    "writer-2": ("other-agent", [], {**NORTH, **WRITE}),
     "no-scopes": ("svc", [], NORTH),
-    "south": ("nurse-9", ["care:read", "care:write"], {"organization": ["south-clinic"]}),
-    "no-org": ("svc-2", ["care:read", "care:write"], {}),
+    "south": ("nurse-9", [], {"organization": ["south-clinic"], **WRITE}),
+    "no-org": ("svc-2", [], WRITE),
+    # Every permission, but held for another API of the product: none of them is this server's.
+    "other-api": ("nurse-8", [], {**NORTH, **held("care.read", "care.write", api="emr-intake")}),
+    # Scopes alone (what an app asked for) open nothing: the permissions are the person's roles.
+    "scopes-only": ("nurse-6", ["care:read", "care:write"], NORTH),
 }
 
 

@@ -1,0 +1,10 @@
+# Who may call each tool of this server (src/mcp_server/access.py). The Valxel SDLC writes it from
+# the design's Access section (G4) and fails the build when it uses a permission the design didn't
+# approve. A tool missing here is refused, whatever the caller's token holds.
+audience: template-mcp-server           # this server's client in the product's realm = MCP_AUDIENCE
+endpoints:
+  TOOL find_patient: care.read
+  TOOL list_open_tasks: care.read
+  TOOL create_task: care.write
+  TOOL complete_task: care.write
+calls: []                               # APIs this server may exchange a person's token for

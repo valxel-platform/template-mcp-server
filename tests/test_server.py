@@ -38,10 +38,20 @@ def test_input_is_validated(live: Live) -> None:
     assert res.is_error
 
 
-def test_writes_need_the_write_scope(live: Live) -> None:
+def test_writes_need_the_write_permission(live: Live) -> None:
     res = live.call("reader", "create_task", {"patient_id": "p-102", "title": "Echo"})
-    assert res.is_error and "care:write" in res.content[0].text
+    assert res.is_error and "care.write" in res.content[0].text
     assert live.store.tasks == {}
+
+
+def test_a_permission_held_for_another_api_opens_nothing_here(live: Live) -> None:
+    res = live.call("other-api", "list_open_tasks", {"patient_id": "p-102"})
+    assert res.is_error and "care.read" in res.content[0].text
+
+
+def test_scopes_alone_open_nothing(live: Live) -> None:
+    res = live.call("scopes-only", "list_open_tasks", {"patient_id": "p-102"})
+    assert res.is_error and "care.read" in res.content[0].text
 
 
 def test_writes_are_idempotent_per_caller(live: Live) -> None:
@@ -80,7 +90,7 @@ def test_complete_and_list(live: Live) -> None:
     assert live.call("reader", "list_open_tasks", {"patient_id": "p-999"}).is_error
 
 
-def test_unauthenticated_and_unscoped_callers_are_refused(live: Live) -> None:
+def test_unauthenticated_callers_are_refused_and_unpermitted_ones_call_nothing(live: Live) -> None:
     r = httpx.post(
         live.url,
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
@@ -93,7 +103,9 @@ def test_unauthenticated_and_unscoped_callers_are_refused(live: Live) -> None:
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
         headers={"Accept": "application/json, text/event-stream", "Authorization": "Bearer no-scopes"},
     )
-    assert r.status_code == 403
+    assert r.status_code == 200  # signed in: may see the tools, and call none (each checks its permission)
+    res = live.call("no-scopes", "list_open_tasks", {"patient_id": "p-102"})
+    assert res.is_error and "care.read" in res.content[0].text
     assert httpx.get(live.url.replace("/mcp", "/healthz")).json() == {"status": "ok"}
 
 
@@ -117,7 +129,7 @@ def test_every_call_is_audited_without_phi(live: Live) -> None:
     ]
     # The patient a search found is audited by id, from the result.
     assert data[0]["resource"] == {"type": "patient", "ids": ["p-102"]}
-    assert data[1]["reason"] == "This tool needs the care:write scope."
+    assert data[1]["reason"] == "This tool needs the care.write permission."
     task = data[2]["details"]["records"]["task"]  # the new task's id, from the result
     assert data[3]["details"]["records"] == {"patient": ["p-102"], "task": task}  # the tasks that were read
     e = live.audit.events[0]

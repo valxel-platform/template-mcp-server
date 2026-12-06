@@ -12,7 +12,7 @@ Valxel agent template depends on them.
 | Convention | Why | Where |
 | --- | --- | --- |
 | **Annotated.** `readOnlyHint` on reads; `destructiveHint` and `idempotentHint` on writes | Agents run read-only tools at once and ask a person before anything else. An unannotated tool counts as a write. | `server.py` |
-| **Scoped.** Every tool declares a scope with `@read` or `@write` (`care:read`, `care:write`) | A reviewer's app can read; only callers allowed to change data can write. | `security.py` |
+| **Permitted.** `access.yaml` names each tool's permission (`care.read`, `care.write`), held as this server's client role in the caller's token; a tool missing from it is refused | A reviewer can read; only people allowed to change data can write; a permission held for another API opens nothing here. | `access.py`, `security.py` |
 | **Idempotent writes.** Writes take `idempotency_key`; the same key and input return the first result; the same key with different input is refused | Agents and networks retry. A retry must never create a second task. Keys are per caller. | `store.py` |
 | **Typed, minimal results.** Pydantic output models (structured output) with ids and what the next step needs | PHI minimization: `find_patient` returns the id and a display name, never the MRN or phone. | `server.py` |
 | **Validated input.** Lengths, patterns and enums in the signature | The model sees the constraints in the schema; bad input is refused before your code runs. | `server.py` |
@@ -29,9 +29,23 @@ Valxel agent template depends on them.
 The server is an OAuth 2.0 resource server (MCP authorization spec):
 
 - Tokens are JWTs from the product's IdP, checked for signature (JWKS), issuer, expiry and
-  audience = this server's URL (`MCP_RESOURCE_URL`, RFC 8707). Tokens for another resource are refused.
+  audience = this server's client in the realm (`MCP_AUDIENCE`, access.yaml's audience), or its URL
+  (`MCP_RESOURCE_URL`, RFC 8707) when that isn't set. Tokens for another resource are refused.
 - Calls without a token get 401 with a pointer to `/.well-known/oauth-protected-resource/mcp`,
-  so MCP clients can discover the IdP. Tokens without the read scope get 403.
+  so MCP clients can discover the IdP.
+- Each tool needs the permission `access.yaml` names for it, from the token's client roles for this
+  server (`resource_access.<audience>.roles`), as the product's design approved it:
+
+  ```yaml
+  audience: emr-care
+  endpoints:
+    TOOL find_patient: care.read
+    TOOL create_task: care.write
+  calls: []
+  ```
+
+  A tool missing from the file is refused for everyone; a test fails when the file and the tools
+  differ. The server won't start without the file, or with another audience than `MCP_AUDIENCE`.
 - Agents use client credentials; people's apps use authorization code with PKCE.
 
 ## Ports
@@ -55,7 +69,9 @@ MCP_OIDC_ISSUER=... MCP_OIDC_JWKS_URL=... MCP_RESOURCE_URL=http://localhost:8080
 | `MCP_NAME` | `care` | Server name; agents see tools as `<name>__<tool>` |
 | `MCP_RESOURCE_URL` | `http://localhost:8080/mcp` | This server's public URL, the token audience |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_JWKS_URL` | | Required |
-| `MCP_READ_SCOPE`, `MCP_WRITE_SCOPE` | `care:read`, `care:write` | |
+| `MCP_AUDIENCE` | | This server's client in the product's realm, = access.yaml's audience (e.g. `emr-care`). Empty: `MCP_RESOURCE_URL` |
+| `MCP_ACCESS_FILE` | `access.yaml` | Who may call each tool |
+| `MCP_READ_SCOPE`, `MCP_WRITE_SCOPE` | `care:read`, `care:write` | What an assistant asks for when it connects; the tools' permissions are access.yaml's |
 | `MCP_TENANT_CLAIM` | `organization` | The token claim naming the caller's tenants. Every tool sees only those tenants' records (another tenant's record reads as not found), and a token without the claim sees nothing. Empty for a single-tenant product. The deployed smoke check's identity needs an organization too |
 | `MCP_RATE_PER_MINUTE`, `MCP_RATE_BURST` | `120`, `30` | Per caller: one bucket shared by every replica when `MCP_RATE_LIMIT_URL` is set, else per replica |
 | `MCP_RATE_LIMIT_URL` | | The product's Valkey (`redis-crossplane` resource): `rediss://:<password>@<host>:<port>`, from a secret. Required to be `rediss://` outside `local` and `ci`. If it can't be reached, each replica limits on its own until it can |

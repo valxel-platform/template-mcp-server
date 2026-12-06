@@ -23,7 +23,9 @@ def create_app(
     errors.start_errors()
     flags.configure(settings)
     verifier = verifier or JwtVerifier(
-        issuer=settings.oidc_issuer, jwks_url=settings.oidc_jwks_url, audience=settings.resource_url
+        issuer=settings.oidc_issuer,
+        jwks_url=settings.oidc_jwks_url,
+        audience=settings.audience or settings.resource_url,
     )
     server = build_server(settings, verifier=verifier, store=store, auditor=auditor)
 

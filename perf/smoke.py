@@ -27,7 +27,11 @@ from mcp_server.settings import Settings
 from mcp_server.store import Store
 
 RESOURCE = "http://127.0.0.1/mcp"
-CLAIMS = {"organization": {"north-clinic": {}}}
+CLAIMS = {
+    "organization": {"north-clinic": {}},
+    # The permissions for this server, as the realm gives them (access.yaml).
+    "resource_access": {"template-mcp-server": {"roles": ["care.read", "care.write"]}},
+}
 
 
 class Verifier:

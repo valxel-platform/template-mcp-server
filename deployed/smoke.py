@@ -1,7 +1,7 @@
 """Checks a deployed MCP server and writes JUnit for the post-deploy report.
 
 Always: it is up, it refuses calls without a token, and it publishes its OAuth protected-resource
-metadata. With SMOKE_TOKEN (a client-credentials token with the read scope): its tools are listed
+metadata. With SMOKE_TOKEN (a client-credentials token for this server): its tools are listed
 and every tool declares whether it is read-only. Makes no writes, so it is safe in production.
 """
 
