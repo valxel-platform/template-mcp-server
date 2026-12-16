@@ -10,9 +10,9 @@ import anyio
 import pytest
 import uvicorn
 from mcp.server.auth.provider import AccessToken
+from valxel.audit import Auditor, MemorySink
 
 from mcp_server.app import create_app
-from mcp_server.audit import Auditor, MemorySink
 from mcp_server.settings import Settings
 from mcp_server.store import Store
 

@@ -8,9 +8,9 @@ import logging
 
 import httpx
 import pytest
+from valxel.telemetry import JsonFormatter
 
 from mcp_server import usage
-from mcp_server.telemetry import JsonFormatter
 
 from .conftest import Live
 

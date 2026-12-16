@@ -9,8 +9,7 @@ import urllib.error
 import urllib.request
 
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-from mcp_server import telemetry
+from valxel import telemetry
 
 from .conftest import Live
 

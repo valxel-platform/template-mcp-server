@@ -48,8 +48,8 @@ def _as(claims: dict, fn):
 
 def test_a_tool_missing_from_the_file_is_refused_whatever_the_token_holds() -> None:
     from mcp.server.mcpserver.exceptions import ToolError
+    from valxel.audit import Auditor, MemorySink
 
-    from mcp_server.audit import Auditor, MemorySink
     from mcp_server.security import RateLimiter, guarded
 
     access = AccessFile.parse("audience: template-mcp-server\nendpoints:\n  TOOL listed: care.read\n")
