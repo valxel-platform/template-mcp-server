@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     rate_per_minute: int = 120
     rate_burst: int = 30
     rate_limit_url: str = ""
-    # Audit trail (audit.py): "kafka" in deployed environments, "log" locally.
+    # Audit trail (valxel.audit): "kafka" in deployed environments, "log" locally.
     product: str = ""  # e.g. emr
     environment: str = ""  # e.g. production
     data_class: str = "general"  # general | phi | payments

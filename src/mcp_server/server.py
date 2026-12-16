@@ -19,10 +19,10 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
+from valxel.audit import Auditor, make_sink
 
 from . import flags
 from .access import AccessFile
-from .audit import Auditor, make_sink
 from .security import caller, guarded, make_limiter, tenants
 from .settings import Settings
 from .store import Conflict, NotFound, Store
