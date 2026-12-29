@@ -165,3 +165,14 @@ these settings through model arguments. The generated adapter calls
 decisions.downstream_token("loan-api") only within the guarded tool and sends it only to
 the corresponding fixed API. The receiving service validates the grant and record-level
 rules. The original client remains in the MCP audit record. Use the same trace across services.
+
+## Proposal-only tools (S19)
+
+Use Proposals.save only after checking the proposal grant. The server constructs the immutable
+instruction, subject, tenant, agent, versions, expiry and second-person requirement. The app
+reads the stored terms and submits only the decision to the owning service with its own verified
+credential. Never register show/decide as agent tools. Owner.permitted must check current grants,
+approver relationship, trusted application and fresh sign-in. Owner.transition must serialize
+the decision with business state, execution and audit. Implement it in the product's durable
+transaction or event owner. Do not deploy the in-memory test fixture. Until a product supplies
+this adapter and authenticated app routes, there is no generic approval endpoint.
