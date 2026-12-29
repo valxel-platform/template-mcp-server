@@ -30,6 +30,7 @@ from valxel.audit import Actor, Auditor, AuditUnavailable
 
 from . import usage
 from .access import PUBLIC, AccessFile, permissions
+from .decisions import Decisions, Refused, Unavailable, authorized_call
 
 log = logging.getLogger("mcp_server.security")
 
@@ -252,7 +253,7 @@ caller = require_caller
 
 
 def guarded(
-    access: AccessFile, limiter: Limiter, auditor: Auditor
+    access: AccessFile, limiter: Limiter, auditor: Auditor, decisions: Decisions | None = None
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """The tool's permission comes from access.yaml (by the tool's name), held as this server's client
     role in the caller's token. A tool missing from the file is refused for everyone."""
@@ -281,7 +282,15 @@ def guarded(
                     raise ToolError(f"This tool needs the {needed} permission.")
                 if not limiter.allow(who):
                     raise ToolError("Rate limit reached; try again shortly.")
-                result = fn(*args, **kwargs)
+                try:
+                    if decisions is not None:
+                        decisions.require(fn.__name__, needed, token.token)
+                    with authorized_call(fn.__name__, token.token, token.client_id):
+                        result = fn(*args, **kwargs)
+                except Refused:
+                    raise ToolError("Authorization refused.") from None
+                except Unavailable:
+                    raise ToolError("Authorization unavailable.") from None
                 outcome = "success"
                 return result
             except ToolError as exc:
