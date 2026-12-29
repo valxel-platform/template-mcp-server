@@ -46,7 +46,7 @@ The server is an OAuth 2.0 resource server (MCP authorization spec):
 
   A tool missing from the file is refused for everyone; a test fails when the file and the tools
   differ. The server won't start without the file, or with another audience than `MCP_AUDIENCE`.
-- Agents use client credentials; people's apps use authorization code with PKCE.
+- Agents exchange a person’s token per tool. People's apps use authorization code with PKCE.
 
 ## Ports
 
@@ -152,3 +152,16 @@ with `perf/smoke.py` on main's code and the PR's, on one runner, and `perf/compa
 percentile, its error rate rises, or it misses the budget (500 ms, 1 s, under 1% errors). Replace
 `CALLS` in `perf/smoke.py` with your tools' most common calls. An MCP server has no staging load
 test (it needs delegated tokens); production timings and the rollout's comparison watch it.
+
+## Delegated decisions and downstream grants
+
+The generated MCP_POLICY_RESOURCES maps protected tool names to Keycloak resource names.
+For example, {"lookup":"loans"} asks for the decision on loans#loan.read when access.yaml
+requires loan.read. Provision that exact resource and scope first. Tools without additional
+policies still require their usual permission. Configure MCP_DOWNSTREAM with the exact G4
+binding, e.g. {"lookup":{"audience":"loan-api","permission":"loan.read"}}, allow that
+audience in calls, and mount MCP_EXCHANGE_SECRET from the service secret store. Never supply
+these settings through model arguments. The generated adapter calls
+decisions.downstream_token("loan-api") only within the guarded tool and sends it only to
+the corresponding fixed API. The receiving service validates the grant and record-level
+rules. The original client remains in the MCP audit record. Use the same trace across services.

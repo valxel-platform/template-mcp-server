@@ -23,6 +23,7 @@ from valxel.audit import Auditor, make_sink
 
 from . import flags
 from .access import AccessFile
+from .decisions import Decisions
 from .security import caller, guarded, make_limiter, tenants
 from .settings import Settings
 from .store import Conflict, NotFound, Store
@@ -107,7 +108,10 @@ def build_server(
             f"access.yaml is for {access.audience}, but MCP_AUDIENCE is {settings.audience}: "
             "the permissions would be read for the wrong API"
         )
-    read = write = guarded(access, limiter, auditor)
+    decisions = Decisions(
+        access, settings.oidc_issuer, settings.policy_resources, settings.downstream, settings.exchange_secret
+    )
+    read = write = guarded(access, limiter, auditor, decisions)
     server = MCPServer(
         settings.name,
         instructions="Care-team data: find patients and manage their tasks.",

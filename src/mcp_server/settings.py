@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     audience: str = ""
     # Who may call each tool (access.py): a tool missing from it is refused.
     access_file: str = "access.yaml"
+    # Generated G4 bindings. Local permissions always apply, even when policies are empty.
+    policy_resources: dict[str, str] = {}
+    downstream: dict[str, dict[str, str]] = {}
+    exchange_secret: str = ""
     # The token claim naming the caller's tenants (Keycloak organizations). Every tool sees only
     # those tenants' records. Empty: a single-tenant product, no limit.
     tenant_claim: str = "organization"
